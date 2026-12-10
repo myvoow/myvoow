@@ -319,19 +319,23 @@ public final class ScoreMod {
             "    var g = typeof window !== 'undefined' ? window : globalThis;\n" +
             "    if (typeof cc === 'undefined' || !cc.director || !cc.director.getScene || !cc.director.getScene()) return;\n" +
             "    var mod = g.__bbmod;\n" +
-            "    if (mod && mod.v === 3) { mod.mult = M; mod.last = ''; mod.tick(); return; }\n" +
+            "    if (mod && mod.v === 4) { mod.mult = M; mod.last = ''; mod.tick(); return; }\n" +
             "    if (mod && mod.timer) clearInterval(mod.timer);\n" +
             "    mod = g.__bbmod = {\n" +
-            "      v: 3, mult: M, protos: [], insts: [], instMap: new WeakMap(), calls: [], nCalls: 0, nMult: 0,\n" +
-            "      inSet: 0, busy: 0, ticks: 0, findInfo: '', finds: [], methods: [], storage: {}, deepInfo: '', last: ''\n" +
+            "      v: 4, mult: M, refs: [], watched: new WeakMap(), protos: [], insts: [], instMap: new WeakMap(),\n" +
+            "      calls: [], nCalls: 0, nMult: 0, inSet: 0, busy: 0, ticks: 0, findInfo: '',\n" +
+            "      tr: { s: null, map: null, done: false, tries: 0, info: 'en attente d\\'un score' }, ui: null, uiComp: null, uiStacks: [],\n" +
+            "      finds: [], methods: [], storage: {}, deepInfo: '', last: ''\n" +
             "    };\n" +
-            "    // The game's score model: an accessor on a class prototype, saved under SAVE_KEY.\n" +
+            "    // The game's score model: an accessor on a class prototype (hs.accountInfo), saved under SAVE_KEY.\n" +
             "    var TARGET = 'classicScore';\n" +
             "    var SAVE_KEY = 'block-blast-classScore';\n" +
+            "    // The top bar: it only displays the score, but tells us its current value.\n" +
+            "    var UI_CLASS = 'ClassTopInfo';\n" +
             "    var ANY = /score/i;\n" +
-            "    var NOT_BACKING = /high|best|max|record|add|history|last|top|old|prev|init|base|anim|show|display/i;\n" +
+            "    var NOT_BACKING = /high|best|max|record|add|history|last|top|old|prev|init|base|anim|show|display|ratio|rate|time/i;\n" +
             "    var RESTORE = /restore|recover|resume|fromJSON|deserial|readCache|getCache|syncData|initData|load(Game|Data|Save|Cache|Record|Progress)/i;\n" +
-            "    var SKIP_GLOBALS = /^(cc|jsb|sp|dragonBones|spine|gfx|renderer|middleware|window|global|globalThis|self|document|navigator|location|console|System|__bbmod|CC_.*|__.*)$/;\n" +
+            "    var SKIP_GLOBALS = /^(cc|jsb|sp|dragonBones|spine|gfx|renderer|middleware|window|global|globalThis|self|parent|top|frames|opener|screen|document|navigator|location|console|performance|System|__bbmod|CC_.*|__.*)$/;\n" +
             "    var BB = '__bbHook';\n" +
             "\n" +
             "    function isEngineObj(v) {\n" +
@@ -340,6 +344,7 @@ public final class ScoreMod {
             "          (cc.Asset && v instanceof cc.Asset) || (cc.Event && v instanceof cc.Event);\n" +
             "      } catch (e) { return false; }\n" +
             "    }\n" +
+            "    function isComp(v) { try { return !!(cc.Component && v instanceof cc.Component); } catch (e) { return false; } }\n" +
             "    function cname(o) {\n" +
             "      try { return (cc.js && cc.js.getClassName && cc.js.getClassName(o)) || (o.constructor && o.constructor.name) || 'Object'; }\n" +
             "      catch (e) { return 'Object'; }\n" +
@@ -349,10 +354,14 @@ public final class ScoreMod {
             "    }\n" +
             "    function short(p) { return p.length > 90 ? '\u2026' + p.slice(p.length - 89) : p; }\n" +
             "    // Function names of the current call stack, without our own frames.\n" +
-            "    function bbFrames() {\n" +
+            "    function bbFrames(max) {\n" +
             "      try {\n" +
-            "        var lines = String(new Error().stack || '').split('\\n'), out = [];\n" +
-            "        for (var i = 0; i < lines.length && out.length < 7; i++) {\n" +
+            "        var lim = Error.stackTraceLimit;\n" +
+            "        Error.stackTraceLimit = 40;\n" +
+            "        var st = String(new Error().stack || '');\n" +
+            "        Error.stackTraceLimit = lim;\n" +
+            "        var lines = st.split('\\n'), out = [];\n" +
+            "        for (var i = 0; i < lines.length && out.length < (max || 7); i++) {\n" +
             "          var m = /at\\s+(?:new\\s+)?([^\\s(]+)/.exec(lines[i]);\n" +
             "          if (m && !/bb[A-Z]/.test(m[1])) out.push(m[1]);\n" +
             "        }\n" +
@@ -372,12 +381,24 @@ public final class ScoreMod {
             "    function bbIsRestore(n, frames) {\n" +
             "      return n === bbSaved() || n >= 200 || RESTORE.test(frames);\n" +
             "    }\n" +
-            "    function bbApply(old, n, via) {\n" +
+            "    // A value equal to another score we follow is a copy of it (already multiplied).\n" +
+            "    function bbIsCopy(self, n) {\n" +
+            "      for (var i = 0; i < mod.refs.length; i++) {\n" +
+            "        var r = mod.refs[i];\n" +
+            "        if (r === self) continue;\n" +
+            "        try { if (r.get() === n) return true; } catch (e) {}\n" +
+            "      }\n" +
+            "      return false;\n" +
+            "    }\n" +
+            "    function bbApply(old, n, via, self) {\n" +
             "      if (typeof n !== 'number' || !isFinite(n) || n === old) return n;\n" +
-            "      var o0 = typeof old === 'number' && isFinite(old) ? old : 0, out = n, why = '', fr = bbFrames();\n" +
+            "      var o0 = typeof old === 'number' && isFinite(old) ? old : 0, out = n, why = '', fr = bbFrames(6);\n" +
+            "      // Overwritten with a lower, non-zero value: this field copies a score kept elsewhere.\n" +
+            "      if (self && n < o0 && n !== 0) { self.mirror = true; why = 'copie d\\'un score ailleurs'; }\n" +
             "      if (n > o0 && mod.mult !== 1) {\n" +
-            "        if (o0 === 0 && bbIsRestore(n, fr)) why = 'reprise de partie, non multipli\u00e9';\n" +
-            "        else { out = o0 + Math.round((n - o0) * mod.mult); mod.nMult++; }\n" +
+            "        if (o0 === 0 && bbIsRestore(n, fr)) why = 'reprise de partie';\n" +
+            "        else if (bbIsCopy(self, n) || (self && self.mirror)) why = 'copie';\n" +
+            "        else { out = o0 + Math.round((n - o0) * mod.mult); mod.nMult++; if (self) self.mult = true; }\n" +
             "      }\n" +
             "      mod.nCalls++;\n" +
             "      mod.calls.push(via + ' ' + old + ' \u2192 ' + n + (out !== n ? ' \u21d2 ' + out : '') + (why ? ' (' + why + ')' : '') +\n" +
@@ -385,46 +406,126 @@ public final class ScoreMod {
             "      if (mod.calls.length > 8) mod.calls.shift();\n" +
             "      return out;\n" +
             "    }\n" +
-            "    // Backing field written directly (this._score += x), outside the setter.\n" +
-            "    function bbWatchField(o, k) {\n" +
+            "    function bbMark(o, k) {\n" +
+            "      var s = mod.watched.get(o);\n" +
+            "      if (!s) { s = {}; mod.watched.set(o, s); }\n" +
+            "      if (s[k]) return false;\n" +
+            "      s[k] = true;\n" +
+            "      return true;\n" +
+            "    }\n" +
+            "    function bbFieldOk(o, k) {\n" +
             "      var d = Object.getOwnPropertyDescriptor(o, k);\n" +
-            "      if (!d || !('value' in d) || !d.configurable || !d.writable) return false;\n" +
-            "      var v = d.value;\n" +
+            "      return d && ('value' in d) && d.configurable && d.writable ? d : null;\n" +
+            "    }\n" +
+            "    // Score field written in place: obj.score += points.\n" +
+            "    function bbWatchField(o, k, label) {\n" +
+            "      var d = bbFieldOk(o, k);\n" +
+            "      if (!d || !bbMark(o, k)) return null;\n" +
+            "      var v = d.value, ref = { label: label, get: function () { return v; } };\n" +
             "      var getter = function bbFieldGet() { return v; };\n" +
             "      getter[BB] = true;\n" +
             "      Object.defineProperty(o, k, {\n" +
             "        configurable: true, enumerable: d.enumerable, get: getter,\n" +
-            "        set: function bbFieldSet(n) { v = mod.inSet > 0 ? n : bbApply(v, n, 'champ ' + k); }\n" +
+            "        set: function bbFieldSet(n) { v = mod.inSet > 0 ? n : bbApply(v, n, label, ref); }\n" +
             "      });\n" +
-            "      return true;\n" +
+            "      mod.refs.push(ref);\n" +
+            "      return ref;\n" +
+            "    }\n" +
+            "    // Object holding the score, replaced as a whole: this.state = {...this.state, score: x}.\n" +
+            "    function bbBox(par, pk, k, label) {\n" +
+            "      var d = bbFieldOk(par, pk);\n" +
+            "      if (!d || !bbMark(par, pk)) return null;\n" +
+            "      var cur = d.value, ref = { label: label, get: function () { return cur && cur[k]; } };\n" +
+            "      var getter = function bbBoxGet() { return cur; };\n" +
+            "      getter[BB] = true;\n" +
+            "      Object.defineProperty(par, pk, {\n" +
+            "        configurable: true, enumerable: d.enumerable, get: getter,\n" +
+            "        set: function bbBoxSet(nv) {\n" +
+            "          try {\n" +
+            "            if (mod.inSet === 0 && nv && typeof nv === 'object' && nv !== cur) {\n" +
+            "              var n = nv[k], m = bbApply(cur ? cur[k] : undefined, n, label, ref);\n" +
+            "              if (m !== n) {\n" +
+            "                nv[k] = m;\n" +
+            "                if (nv[k] !== m) { nv = Object.assign(Object.create(Object.getPrototypeOf(nv)), nv); nv[k] = m; }\n" +
+            "              }\n" +
+            "            }\n" +
+            "          } catch (e) {}\n" +
+            "          cur = nv;\n" +
+            "        }\n" +
+            "      });\n" +
+            "      mod.refs.push(ref);\n" +
+            "      return ref;\n" +
+            "    }\n" +
+            "\n" +
+            "    // ---- Route 1: hs.accountInfo.classicScore ----\n" +
+            "    function bbRaw(o) {\n" +
+            "      mod.busy++;\n" +
+            "      try { return o[TARGET]; } catch (e) { return undefined; } finally { mod.busy--; }\n" +
+            "    }\n" +
+            "    // Watch the score-named number fields of the model. The one that classicScore returns after a\n" +
+            "    // write is the real one: from then on its increases are multiplied (including that first write).\n" +
+            "    function bbProbe(rec) {\n" +
+            "      rec.probed = true;\n" +
+            "      var o = rec.o, keys;\n" +
+            "      try { keys = Object.getOwnPropertyNames(o); } catch (e) { return; }\n" +
+            "      keys.forEach(function (k) {\n" +
+            "        var d = bbFieldOk(o, k);\n" +
+            "        if (!d || typeof d.value !== 'number' || !ANY.test(k) || NOT_BACKING.test(k) || !bbMark(o, k)) return;\n" +
+            "        var v = d.value, label = 'champ ' + k, ref = { label: short(rec.label) + '.' + k, get: function () { return v; } };\n" +
+            "        var getter = function bbProbeGet() { return v; };\n" +
+            "        getter[BB] = true;\n" +
+            "        rec.probes[k] = ref;\n" +
+            "        Object.defineProperty(o, k, {\n" +
+            "          configurable: true, enumerable: d.enumerable, get: getter,\n" +
+            "          set: function bbProbeSet(n) {\n" +
+            "            if (mod.inSet > 0) { v = n; return; }\n" +
+            "            if (rec.field === k) { v = bbApply(v, n, label, ref); return; }\n" +
+            "            var old = v;\n" +
+            "            v = n;\n" +
+            "            if (rec.field || n === old) return;\n" +
+            "            if (bbRaw(o) === n) { rec.field = k; mod.refs.push(ref); v = bbApply(old, n, label, ref); }\n" +
+            "          }\n" +
+            "        });\n" +
+            "      });\n" +
             "    }\n" +
             "    function bbBacking(rec) {\n" +
-            "      var o = rec.o, cur = o[TARGET];\n" +
+            "      if (rec.field) return;\n" +
+            "      if (!rec.probed) bbProbe(rec);\n" +
+            "      var o = rec.o, cur = bbRaw(o);\n" +
             "      if (typeof cur !== 'number' || cur === 0) return; // 0 matches too many fields: wait for a real score\n" +
-            "      rec.tries++;\n" +
-            "      var keys = Object.getOwnPropertyNames(o), named = [], same = [];\n" +
-            "      for (var i = 0; i < keys.length; i++) {\n" +
-            "        var d = Object.getOwnPropertyDescriptor(o, keys[i]);\n" +
-            "        if (!d || !('value' in d) || d.value !== cur) continue;\n" +
-            "        same.push(keys[i]);\n" +
-            "        if (ANY.test(keys[i]) && !NOT_BACKING.test(keys[i])) named.push(keys[i]);\n" +
-            "      }\n" +
+            "      var hits = [];\n" +
+            "      for (var k in rec.probes) if (rec.probes[k].get() === cur) hits.push(k);\n" +
             "      var pick = '';\n" +
-            "      for (var j = 0; j < named.length; j++) if (/classic/i.test(named[j])) pick = named[j];\n" +
-            "      if (!pick && named.length === 1) pick = named[0];\n" +
-            "      if (pick && bbWatchField(o, pick)) rec.field = pick;\n" +
-            "      else rec.note = same.length ? 'm\u00eame valeur : ' + same.slice(0, 4).join(', ') : 'champ interne introuvable';\n" +
+            "      for (var j = 0; j < hits.length; j++) if (/classic/i.test(hits[j])) pick = hits[j];\n" +
+            "      if (!pick && hits.length === 1) pick = hits[0];\n" +
+            "      if (pick) { rec.field = pick; mod.refs.push(rec.probes[pick]); return; }\n" +
+            "      // One level down: this.data.score.\n" +
+            "      var keys = Object.getOwnPropertyNames(o);\n" +
+            "      for (var i = 0; i < keys.length; i++) {\n" +
+            "        var d = Object.getOwnPropertyDescriptor(o, keys[i]), sub = d && d.value;\n" +
+            "        if (!sub || typeof sub !== 'object' || Array.isArray(sub) || isEngineObj(sub)) continue;\n" +
+            "        var sk = Object.getOwnPropertyNames(sub);\n" +
+            "        for (var s = 0; s < sk.length; s++) {\n" +
+            "          var sd = Object.getOwnPropertyDescriptor(sub, sk[s]);\n" +
+            "          if (sd && sd.value === cur && ANY.test(sk[s]) && !NOT_BACKING.test(sk[s]) &&\n" +
+            "              bbWatchField(sub, sk[s], short(rec.label) + '.' + keys[i] + '.' + sk[s])) {\n" +
+            "            rec.field = keys[i] + '.' + sk[s];\n" +
+            "            return;\n" +
+            "          }\n" +
+            "        }\n" +
+            "      }\n" +
+            "      rec.note = 'champ interne introuvable';\n" +
             "    }\n" +
             "    function bbSeeInst(o, label) {\n" +
             "      if (!o || typeof o !== 'object' || isProto(o)) return;\n" +
             "      var rec = mod.instMap.get(o);\n" +
             "      if (!rec) {\n" +
-            "        rec = { o: o, label: label || cname(o), field: '', note: '', tries: 0 };\n" +
+            "        rec = { o: o, label: label || cname(o), field: '', note: '', probes: {}, probed: false };\n" +
             "        mod.instMap.set(o, rec);\n" +
             "        mod.insts.push(rec);\n" +
             "        if (mod.insts.length > 4) mod.insts.shift();\n" +
             "      } else if (label && rec.label.indexOf('.') < 0) rec.label = label;\n" +
-            "      if (!rec.field && rec.tries < 30) {\n" +
+            "      if (!rec.field) {\n" +
             "        mod.busy++;\n" +
             "        try { bbBacking(rec); } catch (e) {} finally { mod.busy--; }\n" +
             "      }\n" +
@@ -438,7 +539,7 @@ public final class ScoreMod {
             "        var old;\n" +
             "        mod.busy++;\n" +
             "        try { old = oget ? oget.call(this) : undefined; } catch (e) {} finally { mod.busy--; }\n" +
-            "        var out = bbApply(old, n, 'setter');\n" +
+            "        var out = bbApply(old, n, 'setter', null);\n" +
             "        mod.inSet++;\n" +
             "        try { return oset.call(this, out); } finally { mod.inSet--; }\n" +
             "      };\n" +
@@ -451,16 +552,18 @@ public final class ScoreMod {
             "      Object.defineProperty(holder, TARGET, { configurable: true, enumerable: d.enumerable, get: get, set: set });\n" +
             "      mod.protos.push(label);\n" +
             "    }\n" +
+            "\n" +
             "    // Breadth-first walk over everything reachable from the scene, registered classes and globals.\n" +
-            "    function bfs(onObj, onNum, budget) {\n" +
+            "    function bfs(onObj, onNum, budget, skip) {\n" +
             "      var seen = new Set([mod]), queue = [];\n" +
-            "      var push = function (o, p, dep) {\n" +
-            "        if (o && (typeof o === 'object' || typeof o === 'function') && !seen.has(o)) { seen.add(o); queue.push([o, p, dep]); }\n" +
+            "      if (skip) for (var si = 0; si < skip.length; si++) if (skip[si]) seen.add(skip[si]);\n" +
+            "      var push = function (o, p, dep, par, pk) {\n" +
+            "        if (o && (typeof o === 'object' || typeof o === 'function') && !seen.has(o)) { seen.add(o); queue.push([o, p, dep, par, pk]); }\n" +
             "      };\n" +
             "      var walk = function (n, level) {\n" +
             "        if (!n || level > 64) return;\n" +
             "        var cs = n._components || [];\n" +
-            "        for (var i = 0; i < cs.length; i++) push(cs[i], cname(cs[i]), 0);\n" +
+            "        for (var i = 0; i < cs.length; i++) push(cs[i], cname(cs[i]), 0, null, null);\n" +
             "        var ch = n._children || n.children || [];\n" +
             "        for (var j = 0; j < ch.length; j++) walk(ch[j], level + 1);\n" +
             "      };\n" +
@@ -468,21 +571,21 @@ public final class ScoreMod {
             "      var pr = cc.game && cc.game._persistRootNodes;\n" +
             "      if (pr) for (var id in pr) walk(pr[id], 0);\n" +
             "      var reg = cc.js && cc.js._registeredClassNames;\n" +
-            "      if (reg) for (var name in reg) if (!/^(cc|sp|dragonBones|jsb)\\./.test(name)) push(reg[name], name, 0);\n" +
+            "      if (reg) for (var name in reg) if (!/^(cc|sp|dragonBones|jsb)\\./.test(name)) push(reg[name], name, 0, null, null);\n" +
             "      var gk = Object.getOwnPropertyNames(g);\n" +
             "      for (var gi = 0; gi < gk.length; gi++) {\n" +
             "        if (SKIP_GLOBALS.test(gk[gi])) continue;\n" +
-            "        try { push(g[gk[gi]], 'window.' + gk[gi], 0); } catch (e) {}\n" +
+            "        try { push(g[gk[gi]], 'window.' + gk[gi], 0, g, gk[gi]); } catch (e) {}\n" +
             "      }\n" +
-            "      push(cc.director, 'cc.director', 0);\n" +
-            "      push(cc.game, 'cc.game', 0);\n" +
-            "      if (cc.systemEvent) push(cc.systemEvent, 'cc.systemEvent', 0);\n" +
+            "      push(cc.director, 'cc.director', 0, null, null);\n" +
+            "      push(cc.game, 'cc.game', 0, null, null);\n" +
+            "      if (cc.systemEvent) push(cc.systemEvent, 'cc.systemEvent', 0, null, null);\n" +
             "      for (var qi = 0; qi < queue.length && budget > 0; qi++) {\n" +
-            "        var o = queue[qi][0], p = queue[qi][1], dep = queue[qi][2];\n" +
+            "        var o = queue[qi][0], p = queue[qi][1], dep = queue[qi][2], par = queue[qi][3], ppk = queue[qi][4];\n" +
             "        if (typeof o === 'object' && onObj && onObj(o, p) === false) break;\n" +
             "        if (typeof Map !== 'undefined' && o instanceof Map) {\n" +
             "          var mc = 0;\n" +
-            "          o.forEach(function (v, key) { if (mc++ < 100) push(v, p + '<' + String(key).slice(0, 20) + '>', dep + 1); });\n" +
+            "          o.forEach(function (v, key) { if (mc++ < 100) push(v, p + '<' + String(key).slice(0, 20) + '>', dep + 1, null, null); });\n" +
             "          continue;\n" +
             "        }\n" +
             "        if ((typeof ArrayBuffer !== 'undefined') && (o instanceof ArrayBuffer || ArrayBuffer.isView(o))) continue;\n" +
@@ -499,11 +602,11 @@ public final class ScoreMod {
             "          if ('value' in d) val = d.value; else if (d.get && d.get[BB]) val = d.get(); else continue;\n" +
             "          var path = isArr ? p + '[' + k + ']' : p + '.' + k;\n" +
             "          if (typeof val === 'number') {\n" +
-            "            if (onNum) onNum(path, val);\n" +
+            "            if (onNum) onNum(path, val, o, k, par, ppk);\n" +
             "          } else if (val && (typeof val === 'object' || typeof val === 'function') && dep < 7) {\n" +
-            "            if (isEngineObj(val) && !(cc.Component && val instanceof cc.Component)) continue;\n" +
+            "            if (isEngineObj(val) && !isComp(val)) continue;\n" +
             "            var cn = typeof val === 'object' && !Array.isArray(val) ? cname(val) : '';\n" +
-            "            push(val, cn && cn !== 'Object' && cn !== 'Map' ? path + '{' + cn + '}' : path, dep + 1);\n" +
+            "            push(val, cn && cn !== 'Object' && cn !== 'Map' ? path + '{' + cn + '}' : path, dep + 1, o, k);\n" +
             "          }\n" +
             "        }\n" +
             "      }\n" +
@@ -530,18 +633,112 @@ public final class ScoreMod {
             "      mod.findInfo = (found ? 'trouv\u00e9' : 'pas encore trouv\u00e9') + ' (' + (Date.now() - t0) + ' ms, ' + info + ')';\n" +
             "      return found;\n" +
             "    }\n" +
+            "\n" +
+            "    // ---- Route 2: follow the value shown in the top bar ----\n" +
+            "    function bbUi() {\n" +
+            "      var c = mod.uiComp;\n" +
+            "      try { if (c && c.isValid !== false && (!c.node || c.node.isValid !== false)) return c; } catch (e) {}\n" +
+            "      mod.uiComp = c = null;\n" +
+            "      var walk = function (n, l) {\n" +
+            "        if (!n || c || l > 64) return;\n" +
+            "        var cs = n._components || [];\n" +
+            "        for (var i = 0; i < cs.length; i++) if (cname(cs[i]) === UI_CLASS) { c = cs[i]; return; }\n" +
+            "        var ch = n._children || n.children || [];\n" +
+            "        for (var j = 0; j < ch.length && !c; j++) walk(ch[j], l + 1);\n" +
+            "      };\n" +
+            "      walk(cc.director.getScene(), 0);\n" +
+            "      if (c) { mod.uiComp = c; bbUiWatch(c); }\n" +
+            "      return c;\n" +
+            "    }\n" +
+            "    // Passive: records which calls update the displayed score (diagnostic only).\n" +
+            "    function bbUiWatch(c) {\n" +
+            "      var d = bbFieldOk(c, '_state');\n" +
+            "      if (!d || !bbMark(c, '_state')) return;\n" +
+            "      var cur = d.value;\n" +
+            "      var getter = function bbUiGet() { return cur; };\n" +
+            "      getter[BB] = true;\n" +
+            "      Object.defineProperty(c, '_state', {\n" +
+            "        configurable: true, enumerable: d.enumerable, get: getter,\n" +
+            "        set: function bbUiSet(nv) {\n" +
+            "          try {\n" +
+            "            var a = cur && cur.currentScore, b = nv && nv.currentScore;\n" +
+            "            if (typeof b === 'number' && b !== a) {\n" +
+            "              mod.uiStacks.push(a + ' \u2192 ' + b + '  [' + bbFrames(14) + ']');\n" +
+            "              if (mod.uiStacks.length > 3) mod.uiStacks.shift();\n" +
+            "            }\n" +
+            "          } catch (e) {}\n" +
+            "          cur = nv;\n" +
+            "        }\n" +
+            "      });\n" +
+            "    }\n" +
+            "    function bbUiScore() {\n" +
+            "      var c = bbUi();\n" +
+            "      try { var s = c && c._state; return s && typeof s.currentScore === 'number' ? s.currentScore : null; }\n" +
+            "      catch (e) { return null; }\n" +
+            "    }\n" +
+            "    function bbScanValue(S) {\n" +
+            "      var out = {}, n = 0, skip = [mod.uiComp];\n" +
+            "      try { if (mod.uiComp) skip.push(mod.uiComp._state); } catch (e) {}\n" +
+            "      bfs(null, function (path, val, o, k, par, pk) {\n" +
+            "        if (val === S && n < 300 && !(path in out)) { out[path] = { o: o, k: k, par: par, pk: pk }; n++; }\n" +
+            "      }, 250000, skip);\n" +
+            "      return out;\n" +
+            "    }\n" +
+            "    // Places holding the displayed score at two different scores are where the game keeps it.\n" +
+            "    function bbTrack() {\n" +
+            "      var S = bbUiScore(), tr = mod.tr;\n" +
+            "      mod.ui = S;\n" +
+            "      if (typeof S !== 'number' || !isFinite(S)) return;\n" +
+            "      if (tr.s !== null && S < tr.s) { tr.map = null; tr.done = false; tr.tries = 0; tr.info = 'nouvelle partie'; }\n" +
+            "      if (mod.mult === 1 || tr.done || S < 10 || S === tr.s) { tr.s = S; return; }\n" +
+            "      for (var r = 0; r < mod.refs.length; r++) {\n" +
+            "        // A multiplied value that reached the display: the real score is followed.\n" +
+            "        try { if (mod.refs[r].mult && !mod.refs[r].mirror && mod.refs[r].get() === S) { tr.done = true; tr.s = S; tr.info = 'score suivi (' + mod.refs[r].label + ')'; return; } } catch (e) {}\n" +
+            "      }\n" +
+            "      var t0 = Date.now(), scan = bbScanValue(S), cnt = Object.keys(scan).length;\n" +
+            "      if (tr.map) {\n" +
+            "        var same = [], box = [], hooked = [];\n" +
+            "        for (var p in scan) {\n" +
+            "          var a = tr.map[p], b = scan[p];\n" +
+            "          if (!a) continue;\n" +
+            "          if (a.o === b.o) same.push(p); else if (b.par && a.par === b.par) box.push(p);\n" +
+            "        }\n" +
+            "        same.forEach(function (q) { if (bbWatchField(scan[q].o, scan[q].k, short(q))) hooked.push(q); });\n" +
+            "        if (!same.length) box.forEach(function (q) { if (bbBox(scan[q].par, scan[q].pk, scan[q].k, short(q))) hooked.push(q); });\n" +
+            "        if (hooked.length) {\n" +
+            "          tr.done = true;\n" +
+            "          tr.info = 'trouv\u00e9 : ' + hooked.map(short).join(', ') + ' (' + (Date.now() - t0) + ' ms)';\n" +
+            "        } else if (same.length || box.length) {\n" +
+            "          // Only places we already follow: the source is out of reach (closure).\n" +
+            "          if (++tr.tries >= 5) tr.done = true;\n" +
+            "          tr.info = 'seulement des copies d\u00e9j\u00e0 suivies : ' + same.concat(box).map(short).join(', ') + ', source cach\u00e9e';\n" +
+            "        } else {\n" +
+            "          if (++tr.tries >= 8) tr.done = true;\n" +
+            "          tr.info = cnt + ' endroits valent ' + S + ', aucun ne suivait ' + tr.s + ' (' + (Date.now() - t0) + ' ms)';\n" +
+            "        }\n" +
+            "        if (tr.done && !hooked.length) tr.info = 'abandon apr\u00e8s ' + tr.tries + ' essais, source introuvable. ' + tr.info;\n" +
+            "      } else {\n" +
+            "        tr.info = cnt + ' endroits valent ' + S + ', il faut un autre coup';\n" +
+            "      }\n" +
+            "      tr.map = tr.done ? null : scan;\n" +
+            "      tr.s = S;\n" +
+            "    }\n" +
+            "\n" +
             "    function report() {\n" +
-            "      var st = [], ins = [];\n" +
+            "      var st = [], ins = [], w = [];\n" +
             "      for (var sk in mod.storage) st.push(sk + '=' + mod.storage[sk]);\n" +
             "      for (var i = 0; i < mod.insts.length; i++) {\n" +
-            "        var r = mod.insts[i], v;\n" +
-            "        mod.busy++;\n" +
-            "        try { v = r.o[TARGET]; } catch (e) { v = '?'; } finally { mod.busy--; }\n" +
-            "        ins.push(short(r.label) + ' : ' + TARGET + '=' + v + (r.field ? ', champ ' + r.field + ' surveill\u00e9' : r.note ? ', ' + r.note : ''));\n" +
+            "        var r = mod.insts[i], v = bbRaw(r.o);\n" +
+            "        ins.push(short(r.label) + ' : ' + TARGET + '=' + v + (r.field ? ', champ ' + r.field + ' suivi' : r.note ? ', ' + r.note : ''));\n" +
+            "      }\n" +
+            "      for (var j = 0; j < mod.refs.length && w.length < 8; j++) {\n" +
+            "        var rv;\n" +
+            "        try { rv = mod.refs[j].get(); } catch (e) { rv = '?'; }\n" +
+            "        w.push(mod.refs[j].label + '=' + rv);\n" +
             "      }\n" +
             "      var msg = JSON.stringify({\n" +
-            "        v: 3, m: mod.mult, t: TARGET, p: mod.protos.slice(0, 4), i: ins, fi: mod.findInfo, n: [mod.nCalls, mod.nMult],\n" +
-            "        k: mod.calls, f: mod.finds, fn: mod.methods, ls: st, d: mod.deepInfo\n" +
+            "        v: 4, m: mod.mult, t: TARGET, i: ins, fi: mod.findInfo, n: [mod.nCalls, mod.nMult], k: mod.calls,\n" +
+            "        ui: mod.ui, tr: mod.tr.info, w: w, us: mod.uiStacks, f: mod.finds, fn: mod.methods, ls: st, d: mod.deepInfo\n" +
             "      });\n" +
             "      if (msg === mod.last) return;\n" +
             "      mod.last = msg;\n" +
@@ -552,9 +749,14 @@ public final class ScoreMod {
             "    mod.tick = function () {\n" +
             "      try {\n" +
             "        mod.ticks++;\n" +
-            "        // Keep looking until an instance shows up (it exists once a game is open); back off after a minute.\n" +
+            "        // Keep looking until an instance shows up; back off after a minute.\n" +
             "        if (!mod.insts.length && (mod.ticks < 30 || mod.ticks % 5 === 0)) bbFind();\n" +
+            "        for (var i = 0; i < mod.insts.length; i++) {\n" +
+            "          var rec = mod.insts[i];\n" +
+            "          if (!rec.field) { mod.busy++; try { bbBacking(rec); } catch (e) {} finally { mod.busy--; } }\n" +
+            "        }\n" +
             "      } catch (e) { mod.findInfo = 'erreur ' + e; }\n" +
+            "      try { bbTrack(); } catch (e) { mod.tr.info = 'erreur ' + e; }\n" +
             "      report();\n" +
             "    };\n" +
             "    // Deep search, run when the panel opens: where else does the score value live, and which\n" +
@@ -565,11 +767,12 @@ public final class ScoreMod {
             "        var targets = {}, nt = 0;\n" +
             "        var add = function (v) { if (typeof v === 'number' && v >= 10 && !targets[v]) { targets[v] = true; nt++; } };\n" +
             "        add(bbSaved());\n" +
-            "        mod.busy++;\n" +
-            "        try { for (var ti = 0; ti < mod.insts.length; ti++) add(mod.insts[ti].o[TARGET]); } finally { mod.busy--; }\n" +
-            "        var finds = [], methods = {}, protos = new Set();\n" +
+            "        add(bbUiScore());\n" +
+            "        for (var ti = 0; ti < mod.insts.length; ti++) add(bbRaw(mod.insts[ti].o));\n" +
+            "        for (var ri = 0; ri < mod.refs.length; ri++) { try { add(mod.refs[ri].get()); } catch (e) {} }\n" +
+            "        var finds = [], logic = {}, ui = {}, protos = new Set();\n" +
             "        var info = bfs(function (o) {\n" +
-            "          var pr = Object.getPrototypeOf(o), lvl = 0, cn = cname(o);\n" +
+            "          var pr = Object.getPrototypeOf(o), lvl = 0, cn = cname(o), into = isComp(o) ? ui : logic;\n" +
             "          while (pr && pr !== Object.prototype && lvl++ < 4) {\n" +
             "            if ((cc.Component && pr === cc.Component.prototype) || protos.has(pr)) break;\n" +
             "            protos.add(pr);\n" +
@@ -578,16 +781,16 @@ public final class ScoreMod {
             "            for (var i = 0; i < names.length; i++) {\n" +
             "              if (!ANY.test(names[i])) continue;\n" +
             "              var d = Object.getOwnPropertyDescriptor(pr, names[i]);\n" +
-            "              if (d && typeof d.value === 'function') methods[cn + '.' + names[i] + '()'] = true;\n" +
-            "              else if (d && (d.get || d.set)) methods[cn + '.' + names[i] + ' (get/set)'] = true;\n" +
+            "              if (d && typeof d.value === 'function') into[cn + '.' + names[i] + '()'] = true;\n" +
+            "              else if (d && (d.get || d.set)) into[cn + '.' + names[i] + ' (get/set)'] = true;\n" +
             "            }\n" +
             "            pr = Object.getPrototypeOf(pr);\n" +
             "          }\n" +
             "        }, function (path, val) {\n" +
             "          if (targets[val] && finds.length < 40) finds.push(short(path) + '=' + val);\n" +
-            "        }, 250000);\n" +
+            "        }, 250000, null);\n" +
             "        mod.finds = finds;\n" +
-            "        mod.methods = Object.keys(methods).slice(0, 40);\n" +
+            "        mod.methods = Object.keys(logic).concat(Object.keys(ui)).slice(0, 40);\n" +
             "        mod.deepInfo = (Date.now() - t0) + ' ms, ' + info + ', ' + nt + ' valeurs cherch\u00e9es';\n" +
             "      } catch (e) { mod.deepInfo = 'erreur ' + e; }\n" +
             "      mod.last = '';\n" +
