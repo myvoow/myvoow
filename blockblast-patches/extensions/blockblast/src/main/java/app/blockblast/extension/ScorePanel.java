@@ -290,6 +290,13 @@ final class ScorePanel {
             String find = json.optString("fi", "");
             if (find.length() > 0) sb.append("\nRecherche : ").append(find);
             if (!json.isNull("ui") && json.has("ui")) sb.append("\nScore affiché : ").append(json.opt("ui"));
+            if (!json.isNull("sv") && json.has("sv")) sb.append(", sauvegardé : ").append(json.opt("sv"));
+            String fn = json.optString("a3", "");
+            sb.append("\n\nFonction du score : ").append(fn.length() > 0 ? fn : "en apprentissage, joue des coups qui rapportent des points");
+            String traced = json.optString("tf", "");
+            if (traced.length() > 0) sb.append("\n").append(traced);
+            list(sb, "Candidats (ont porté les points)", json.optJSONArray("cd"));
+            list(sb, "Écartés", json.optJSONArray("bl"));
             String track = json.optString("tr", "");
             if (track.length() > 0) sb.append("\nSuivi du score : ").append(track);
             list(sb, "Scores suivis", json.optJSONArray("w"));
@@ -299,6 +306,8 @@ final class ScorePanel {
             }
             list(sb, "Derniers changements (avant → demandé ⇒ appliqué)", json.optJSONArray("k"));
             list(sb, "Mises à jour de l'affichage", json.optJSONArray("us"));
+            list(sb, "Sauvegardes du score", json.optJSONArray("sf"));
+            list(sb, "Appels des fonctions « score »", json.optJSONArray("fs"));
             String deep = json.optString("d", "");
             if (deep.length() > 0) {
                 sb.append("\n\nRecherche profonde : ").append(deep);
