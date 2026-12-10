@@ -4,6 +4,8 @@
 package app.blockblast.extension;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -19,8 +21,12 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.Iterator;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -168,7 +174,23 @@ final class ScorePanel {
 
         status = text("", 11);
         status.setTextColor(0xFFB8BCD0);
-        card.addView(status, matchWidth(dp(10)));
+        status.setTextIsSelectable(true);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(status);
+        card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(200)));
+        ((LinearLayout.LayoutParams) scroll.getLayoutParams()).topMargin = dp(10);
+
+        TextView copy = button("Copier le rapport", COLOR_SECONDARY);
+        copy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copyReport();
+            }
+        });
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+        copyParams.topMargin = dp(6);
+        card.addView(copy, copyParams);
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -200,8 +222,9 @@ final class ScorePanel {
         root.requestFocus();
         updateValue();
         ScoreMod.eval(activity, PAUSE_JS);
-        // Installs the hooks now, so the panel can show what was found.
+        // Installs the hooks now, so the panel can show what was found, then searches deeper.
         ScoreMod.inject();
+        ScoreMod.deepScan();
         root.post(refresh);
     }
 
@@ -243,31 +266,57 @@ final class ScorePanel {
     }
 
     private void updateStatus() {
+        status.setText(buildReport());
+    }
+
+    private String buildReport() {
         StringBuilder sb = new StringBuilder();
         String error = ScoreMod.engineError;
         String report = ScoreMod.report;
-        if (error != null) {
-            sb.append("Moteur : ").append(error);
-        } else if (report == null) {
-            sb.append("Moteur : en attente du jeu (lance une partie)");
-        } else {
-            try {
-                JSONObject json = new JSONObject(report);
-                JSONArray hooked = json.optJSONArray("h");
-                JSONArray others = json.optJSONArray("c");
-                int count = hooked == null ? 0 : hooked.length();
-                sb.append("Champs multipliés : ").append(count);
-                if (count == 0) sb.append(" (aucun score trouvé, lance une partie)");
-                for (int i = 0; i < Math.min(count, 5); i++) sb.append("\n• ").append(hooked.getString(i));
-                if (others != null && others.length() > 0) {
-                    sb.append("\nAutres champs « score » (non touchés) :");
-                    for (int i = 0; i < Math.min(others.length(), 4); i++) sb.append("\n• ").append(others.getString(i));
+        if (error != null) return sb.append("Moteur : ").append(error).toString();
+        if (report == null) return sb.append("Moteur : en attente du jeu (lance une partie)").toString();
+        try {
+            JSONObject json = new JSONObject(report);
+            JSONArray hooked = json.optJSONArray("h");
+            int count = hooked == null ? 0 : hooked.length();
+            sb.append("Moteur OK, ").append(ScoreMod.format((float) json.optDouble("m", 1))).append('\n');
+            sb.append("Champs multipliés : ").append(count);
+            if (count == 0) sb.append(" (aucun score trouvé, lance une partie)");
+            list(sb, null, hooked);
+            list(sb, "Objets d'état surveillés", json.optJSONArray("b"));
+            JSONObject stacks = json.optJSONObject("s");
+            if (stacks != null && stacks.length() > 0) {
+                sb.append("\n\nAppels qui ont augmenté le score :");
+                for (Iterator<?> it = stacks.keys(); it.hasNext(); ) {
+                    String key = String.valueOf(it.next());
+                    sb.append("\n• ").append(key).append(" ← ").append(stacks.optString(key));
                 }
-            } catch (Exception e) {
-                sb.append("Rapport illisible");
             }
+            list(sb, "Autres champs « score » (non touchés)", json.optJSONArray("c"));
+            String deep = json.optString("d", "");
+            if (deep.length() > 0) {
+                sb.append("\n\nRecherche profonde : ").append(deep);
+                list(sb, "Mêmes valeurs que le score", json.optJSONArray("f"));
+                list(sb, "Méthodes « score »", json.optJSONArray("fn"));
+            }
+            list(sb, "Sauvegardes", json.optJSONArray("ls"));
+        } catch (Exception e) {
+            sb.append("Rapport illisible");
         }
-        status.setText(sb.toString());
+        return sb.toString();
+    }
+
+    private static void list(StringBuilder sb, String title, JSONArray items) throws Exception {
+        if (items == null || items.length() == 0) return;
+        if (title != null) sb.append("\n\n").append(title).append(" :");
+        for (int i = 0; i < items.length(); i++) sb.append("\n• ").append(items.getString(i));
+    }
+
+    private void copyReport() {
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) return;
+        clipboard.setPrimaryClip(ClipData.newPlainText("Block Blast score", buildReport()));
+        Toast.makeText(activity, "Rapport copié", Toast.LENGTH_SHORT).show();
     }
 
     private void hideKeyboard() {
