@@ -26,7 +26,6 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Iterator;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -277,22 +276,24 @@ final class ScorePanel {
         if (report == null) return sb.append("Moteur : en attente du jeu (lance une partie)").toString();
         try {
             JSONObject json = new JSONObject(report);
-            JSONArray hooked = json.optJSONArray("h");
-            int count = hooked == null ? 0 : hooked.length();
-            sb.append("Moteur OK, ").append(ScoreMod.format((float) json.optDouble("m", 1))).append('\n');
-            sb.append("Champs multipliés : ").append(count);
-            if (count == 0) sb.append(" (aucun score trouvé, lance une partie)");
-            list(sb, null, hooked);
-            list(sb, "Objets d'état surveillés", json.optJSONArray("b"));
-            JSONObject stacks = json.optJSONObject("s");
-            if (stacks != null && stacks.length() > 0) {
-                sb.append("\n\nAppels qui ont augmenté le score :");
-                for (Iterator<?> it = stacks.keys(); it.hasNext(); ) {
-                    String key = String.valueOf(it.next());
-                    sb.append("\n• ").append(key).append(" ← ").append(stacks.optString(key));
-                }
+            JSONArray instances = json.optJSONArray("i");
+            JSONArray counts = json.optJSONArray("n");
+            String target = json.optString("t", "score");
+            sb.append("Moteur OK, ").append(ScoreMod.format((float) json.optDouble("m", 1))).append(" (script v")
+                    .append(json.optInt("v", 0)).append(')');
+            if (instances == null || instances.length() == 0) {
+                sb.append("\nScore du jeu : pas encore trouvé, lance une partie");
+            } else {
+                sb.append("\nScore du jeu : trouvé (").append(target).append(')');
             }
-            list(sb, "Autres champs « score » (non touchés)", json.optJSONArray("c"));
+            list(sb, null, instances);
+            String find = json.optString("fi", "");
+            if (find.length() > 0) sb.append("\nRecherche : ").append(find);
+            if (counts != null && counts.length() == 2) {
+                sb.append("\n\nChangements du score : ").append(counts.optInt(0))
+                        .append(", multipliés : ").append(counts.optInt(1));
+            }
+            list(sb, "Derniers changements (avant → demandé ⇒ appliqué)", json.optJSONArray("k"));
             String deep = json.optString("d", "");
             if (deep.length() > 0) {
                 sb.append("\n\nRecherche profonde : ").append(deep);
