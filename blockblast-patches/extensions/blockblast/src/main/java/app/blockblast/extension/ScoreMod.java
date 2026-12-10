@@ -973,7 +973,8 @@ public final class ScoreMod {
             "      }\n" +
             "      var msg = JSON.stringify({\n" +
             "        v: 5, m: mod.mult, t: TARGET, i: ins, fi: mod.findInfo, n: [mod.nCalls, mod.nMult], k: mod.calls,\n" +
-            "        ui: mod.ui, sv: mod.lastT, tr: mod.tr.info, w: w, us: mod.uiStacks, a3: mod.actInfo, tf: mod.traceInfo,\n" +
+            "        ui: mod.ui, sv: mod.lastT, tr: mod.tr.info, w: w, us: mod.uiStacks, tf: mod.traceInfo,\n" +
+            "        a3: mod.mult === 1 && !mod.active ? 'inactive \u00e0 x1 (elle continue d\\'apprendre)' : mod.actInfo,\n" +
             "        cd: cd, fs: fs, sf: mod.saveFrames, bl: Object.keys(mod.black), f: mod.finds, fn: mod.methods, ls: st, d: mod.deepInfo\n" +
             "      });\n" +
             "      if (msg === mod.last) return;\n" +
