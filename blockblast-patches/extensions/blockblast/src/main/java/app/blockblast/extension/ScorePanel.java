@@ -289,11 +289,16 @@ final class ScorePanel {
             list(sb, null, instances);
             String find = json.optString("fi", "");
             if (find.length() > 0) sb.append("\nRecherche : ").append(find);
+            if (!json.isNull("ui") && json.has("ui")) sb.append("\nScore affiché : ").append(json.opt("ui"));
+            String track = json.optString("tr", "");
+            if (track.length() > 0) sb.append("\nSuivi du score : ").append(track);
+            list(sb, "Scores suivis", json.optJSONArray("w"));
             if (counts != null && counts.length() == 2) {
                 sb.append("\n\nChangements du score : ").append(counts.optInt(0))
                         .append(", multipliés : ").append(counts.optInt(1));
             }
             list(sb, "Derniers changements (avant → demandé ⇒ appliqué)", json.optJSONArray("k"));
+            list(sb, "Mises à jour de l'affichage", json.optJSONArray("us"));
             String deep = json.optString("d", "");
             if (deep.length() > 0) {
                 sb.append("\n\nRecherche profonde : ").append(deep);
