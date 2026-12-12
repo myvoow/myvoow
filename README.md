@@ -24,6 +24,10 @@ I build Android and macOS apps and drivers: music clients, system tools, and wha
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
 ![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)
+![Java](https://img.shields.io/badge/Java-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![C](https://img.shields.io/badge/C-A8B9CC?style=flat-square&logo=c&logoColor=black)
+![C++](https://img.shields.io/badge/C++-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 
 ## Projects
 
@@ -35,3 +39,6 @@ I build Android and macOS apps and drivers: music clients, system tools, and wha
 | [**nitro-control-anv15-41**](https://github.com/myvoow/nitro-control-anv15-41) | Fan and performance control for the Acer Nitro V 15 on Hackintosh |
 | [**LiquidMusic**](https://github.com/myvoow/LiquidMusic) | Real Liquid Glass for Apple Music on Android, as Morphe patches |
 | [**PrimeBridge**](https://github.com/myvoow/PrimeBridge) | macOS driver that shows NVIDIA rendering on the internal screen of MUX-less AMD + NVIDIA laptops |
+| [**blockblast-patches**](https://github.com/myvoow/blockblast-patches) | Patches for Block Blast: removes ads and telemetry, unlocks high FPS, optional unlimited revives |
+| [**gta6-save-editor**](https://github.com/myvoow/gta6-save-editor) | Simple Rust GUI editor for GTA VI Xbox story saves: money shortcuts and every JSON block |
+| [**OpenCockPkg**](https://github.com/myvoow/OpenCockPkg) | OpenCorePkg fork with every OpenCore renamed to OpenCock |
