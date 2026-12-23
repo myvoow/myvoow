@@ -4,7 +4,7 @@
 
 **French developer · Owner of [ZylAI](https://ai.myvolab.xyz/)**
 
-I build Android and macOS apps and drivers: music clients, system tools, and whatever else I find fun.
+To kill time, i build Android and macOS apps and drivers: music clients, system tools, and whatever else I find fun.
 
 [![Site](https://img.shields.io/badge/Site-ai.myvolab.xyz-0A84FF?style=for-the-badge&logo=safari&logoColor=white)](https://ai.myvolab.xyz/)
 
