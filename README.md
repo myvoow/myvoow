@@ -33,7 +33,8 @@ I build Android and macOS apps and drivers: music clients, system tools, and wha
 
 | Project | Description |
 | --- | --- |
-| [**amusic**](https://github.com/myvoow/amusic) | Android client for Navidrome, iOS 26 style, with AutoMIX |
+| [**amusic**](https://github.com/myvoow/amusic) | Android client for Navidrome, iOS 26 style, with AutoMix (fork of Navic) |
+| [**automix-intel**](https://github.com/myvoow/automix-intel) | Enables Apple Music AutoMix on Intel Macs and Hackintoshes |
 | [**pournotes**](https://github.com/myvoow/pournotes) | PRONOTE client for Android, built with Jetpack Compose and Material 3 Expressive |
 | [**MusicRPC**](https://github.com/myvoow/MusicRPC) | Apple Music RPC for Discord on macOS 26 |
 | [**nitro-control-anv15-41**](https://github.com/myvoow/nitro-control-anv15-41) | Fan and performance control for the Acer Nitro V 15 on Hackintosh |
