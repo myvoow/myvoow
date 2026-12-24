@@ -43,4 +43,5 @@ To kill time, i build Android and macOS apps and drivers: music clients, system 
 | [**PrimeBridge**](https://github.com/myvoow/PrimeBridge) | macOS driver that shows NVIDIA rendering on the internal screen of MUX-less AMD + NVIDIA laptops |
 | [**blockblast-patches**](https://github.com/myvoow/blockblast-patches) | Patches for Block Blast: removes ads and telemetry, unlocks high FPS, optional unlimited revives |
 | [**gta6-save-editor**](https://github.com/myvoow/gta6-save-editor) | Simple Rust GUI editor for GTA VI Xbox story saves: money shortcuts and every JSON block |
+| [**pukey-mac-converter**](https://github.com/myvoow/pukey-mac-converter) | Turns your own Windows copy of PUKEY GODDESS SHOT TRICK into an Intel Mac app (no game files included) |
 | [**OpenCockPkg**](https://github.com/myvoow/OpenCockPkg) | OpenCorePkg fork with every OpenCore renamed to OpenCock |
