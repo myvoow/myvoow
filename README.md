@@ -2,7 +2,7 @@
 
 # Myvo 
 
-**French developer · Owner of [ZylAI](https://ai.myvolab.xyz/)**
+**French developer**
 
 To kill time, i build Android and macOS apps and drivers: music clients, system tools, and whatever else I find fun.
 
