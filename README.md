@@ -37,9 +37,13 @@ To kill time, i build Android and macOS apps and drivers: music clients, system 
 | [**amusic**](https://github.com/myvoow/amusic) | Android client for Navidrome, iOS 26 style, with AutoMix (fork of Navic) |
 | [**automix-intel**](https://github.com/myvoow/automix-intel) | Enables Apple Music AutoMix on Intel Macs and Hackintoshes |
 | [**spatial-stereo-intel**](https://github.com/myvoow/spatial-stereo-intel) | Enables Spatialize Stereo with AirPods on Intel Macs and Hackintoshes |
+| [**sing-intel**](https://github.com/myvoow/sing-intel) | Enables Apple Music Sing on Intel Macs, with a slider to lower the vocals |
+| [**TouchTune**](https://github.com/myvoow/TouchTune) | Apple Music on the MacBook Pro Touch Bar, with a Liquid Glass drop for AutoMix |
 | [**pournotes**](https://github.com/myvoow/pournotes) | PRONOTE client for Android, built with Jetpack Compose and Material 3 Expressive |
 | [**MusicRPC**](https://github.com/myvoow/MusicRPC) | Apple Music RPC for Discord on macOS 26 |
 | [**nitro-control-anv15-41**](https://github.com/myvoow/nitro-control-anv15-41) | Fan and performance control for the Acer Nitro V 15 on Hackintosh |
+| [**macos-hidden-settings**](https://github.com/myvoow/macos-hidden-settings) | Hidden settings of macOS 26 and Apple Music: a raw list, and an AGENTS.md for your AI |
+| [**macos-ai-debloat**](https://github.com/myvoow/macos-ai-debloat) | Your AI finds what slows your Mac down, explains it and cleans what you choose |
 | [**LiquidMusic**](https://github.com/myvoow/LiquidMusic) | Real Liquid Glass for Apple Music on Android, as Morphe patches |
 | [**PrimeBridge**](https://github.com/myvoow/PrimeBridge) | macOS driver that shows NVIDIA rendering on the internal screen of MUX-less AMD + NVIDIA laptops |
 | [**blockblast-patches**](https://github.com/myvoow/blockblast-patches) | Patches for Block Blast: removes ads and telemetry, unlocks high FPS, optional unlimited revives |
